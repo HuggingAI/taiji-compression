@@ -22,4 +22,13 @@ Choose new paths for the outputs. Shell redirection truncates an existing file.
 cmp input.bin restored.bin
 ```
 
+For a smaller archive when additional encoding time is acceptable, use `compress-bidir`. It tries each block in forward and reverse byte order and stores the smaller result. Decoding uses the direction stored with each block.
+
+```sh
+./taiji compress-bidir < input.bin > compact.tjs
+./taiji decompress < compact.tjs > restored.bin
+```
+
+Archives created by `compress-bidir` require a decoder that supports this mode. The current decoder also reads earlier Taiji streams.
+
 The stream carries the information needed for decoding. No trained dictionary or original filename is required.
