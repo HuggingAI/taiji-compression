@@ -18,6 +18,7 @@ std::vector<uint8_t> exchange_range_state(RangeState& state, std::span<const uin
     RangeTicketQuote prices(bytes.size());
     {
       auto shadow = std::make_unique<RangeState>();
+      if (state.suffixes) shadow->suffixes = std::make_unique<SuffixProbabilities>();
       shadow->match_old = -1;
       shadow->copy_ticket.study = &prices;
       shadow->exchange<true>(bytes.data(), bytes.size());
@@ -31,8 +32,9 @@ std::vector<uint8_t> exchange_range_state(RangeState& state, std::span<const uin
 }
 
 template<bool writing = true>
-std::vector<uint8_t> exchange_range_bytes(std::span<const uint8_t> bytes) {
+std::vector<uint8_t> exchange_range_bytes(std::span<const uint8_t> bytes, bool extended = false) {
   auto state = std::make_unique<RangeState>();
+  if (extended) state->suffixes = std::make_unique<SuffixProbabilities>();
   state->match_old = -1;
   return exchange_range_state<writing>(*state, bytes);
 }

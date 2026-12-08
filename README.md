@@ -6,10 +6,10 @@ The encoder processes up to 32 MiB at a time. It models byte sequences using pre
 
 ## Build
 
-Use a C++20 compiler with 128-bit integer support and the zlib development headers and library. From the repository root, run:
+Use a C++20 compiler with 128-bit integer support and the development headers and libraries for zlib and liblzma. From the repository root, run:
 
 ```sh
-c++ -O3 -std=c++20 -ffp-contract=off src/taiji.cpp -lz -o taiji
+c++ -O3 -std=c++20 -ffp-contract=off src/taiji.cpp -llzma -lz -o taiji
 ```
 
 ## Usage
@@ -30,5 +30,13 @@ For a smaller archive when additional encoding time is acceptable, use `compress
 ```
 
 Archives created by `compress-bidir` require a decoder that supports this mode. The current decoder also reads earlier Taiji streams.
+
+For the size-oriented mode, use `compress-ratio`. It compares complete block representations including XZ, block-sorted prediction, and candidates for structured data. Use the matching decoder from the same release.
+
+```sh
+./taiji compress-ratio < input.bin > ratio.tjs
+./taiji decompress < ratio.tjs > restored.bin
+cmp input.bin restored.bin
+```
 
 The stream carries the information needed for decoding. No trained dictionary or original filename is required.

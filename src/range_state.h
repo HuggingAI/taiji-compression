@@ -14,6 +14,24 @@
 
 struct NoRangeContext { static constexpr bool enabled = false; };
 
+struct SuffixProbabilities {
+  static constexpr uint32_t bits = 22;
+  std::array<uint32_t, 1U << bits> three{}, six{};
+  uint64_t history = 0;
+
+  struct Node { uint32_t* cell; uint32_t tag; };
+
+  static uint64_t key(uint64_t bytes) {
+    bytes = (bytes ^ (bytes >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    return (bytes ^ (bytes >> 27)) * 0x94d049bb133111ebULL;
+  }
+
+  static Node node(std::array<uint32_t, 1U << bits>& table, uint64_t context, uint32_t prefix) {
+    const uint64_t mixed = (context ^ (uint64_t{prefix} * 0x9e3779b97f4a7c15ULL)) * 0xd6e8feb86659fd93ULL;
+    return {&table[mixed >> (64 - bits)], uint32_t((mixed >> 18) & 16383)};
+  }
+};
+
 struct RangeState {
   static constexpr unsigned history_bits = 20;
   static constexpr unsigned head_bits = 18;
@@ -31,6 +49,7 @@ struct RangeState {
   RangeCompetingSpan<false> patch_tile;
   static_assert(history_bits == 20);
   RangeForwardWitness<1, 3, 24, 3, 64> witness;
+  std::unique_ptr<SuffixProbabilities> suffixes;
   int64_t match_start;
 
   static uint32_t read_word(const uint8_t *p) {
@@ -295,13 +314,17 @@ struct RangeState {
     uint32_t &deep;
     uint32_t *extra;
     uint32_t tag2, tag4;
+    SuffixProbabilities::Node three{}, six{};
 
     static uint32_t tagged(uint32_t cell, uint32_t tag) {
       return cell >> 18 == tag ? cell : 0;
     }
 
     int base_chance() const {
-      int p = combine(combine(combine(combine(2048, plain), last), tagged(pairs, tag2)), tagged(deep, tag4));
+      int p = combine(combine(combine(2048, plain), last), tagged(pairs, tag2));
+      if (three.cell) p = combine(p, tagged(*three.cell, three.tag));
+      p = combine(p, tagged(deep, tag4));
+      if (six.cell) p = combine(p, tagged(*six.cell, six.tag));
       if (extra) p += (combine(p, *extra) - p) / 4;
       return p;
     }
@@ -325,6 +348,8 @@ struct RangeState {
       last = update(last, bit);
       pairs = (tag2 << 18) | update(tagged(pairs, tag2), bit);
       deep = (tag4 << 18) | update(tagged(deep, tag4), bit);
+      if (three.cell) *three.cell = (three.tag << 18) | update(tagged(*three.cell, three.tag), bit);
+      if (six.cell) *six.cell = (six.tag << 18) | update(tagged(*six.cell, six.tag), bit);
       if (extra) *extra = update(*extra, bit);
     }
   };
@@ -333,16 +358,27 @@ struct RangeState {
     RangeState &state;
     uint32_t h1, h2, h4;
     uint32_t *extra;
+    uint64_t h3 = 0, h6 = 0;
 
     ByteModel(RangeState &owner, uint32_t history, uint32_t *plane)
         : state(owner), h1(history & 65535), h2((h1 ^ (h1 >> 7)) * 0x7feb352dU),
-          h4((history ^ (history >> 15)) * 0x846ca68bU), extra(plane) {}
+          h4((history ^ (history >> 15)) * 0x846ca68bU), extra(plane) {
+      if (state.suffixes) {
+        h3 = SuffixProbabilities::key(history & 0xffffff);
+        h6 = SuffixProbabilities::key(state.suffixes->history & 0xffffffffffffULL);
+      }
+    }
 
     BitCells cells(uint32_t prefix) const {
       const uint32_t node = prefix;
-      return {state.plain[prefix], state.last[((h1 & 255) << 8) | node],
+      BitCells result{state.plain[prefix], state.last[((h1 & 255) << 8) | node],
               state.pairs[((h2 & 4095) << 8) | node], state.deep[((h4 & 16383) << 8) | node],
               extra ? extra + prefix : nullptr, h2 >> 18, h4 >> 18};
+      if (state.suffixes) {
+        result.three = SuffixProbabilities::node(state.suffixes->three, h3, prefix);
+        result.six = SuffixProbabilities::node(state.suffixes->six, h6, prefix);
+      }
+      return result;
     }
 
     uint32_t hit_mass(int guess) const {
@@ -418,6 +454,7 @@ struct RangeState {
   }
 
   void advance_match(uint8_t byte) {
+    if (suffixes) suffixes->history = (suffixes->history << 8) | byte;
     if (match_old >= 0) {
       if (window[match_old & window_mask] != byte) match_old = -1;
       else {
