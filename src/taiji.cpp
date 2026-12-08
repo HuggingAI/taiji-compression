@@ -4,6 +4,11 @@
 #include <iostream>
 #include <memory>
 #include <string_view>
+#ifdef _WIN32
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace {
 constexpr size_t block_bytes = 32U << 20;
@@ -115,6 +120,12 @@ void decompress() {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+  if (_setmode(_fileno(stdin), _O_BINARY) == -1 || _setmode(_fileno(stdout), _O_BINARY) == -1) {
+    std::cerr << "cannot open standard streams in binary mode\n";
+    return 2;
+  }
+#endif
   std::ios::sync_with_stdio(false);
   std::cin.tie(nullptr);
   if (argc != 2) return 2;
