@@ -4,6 +4,16 @@ Taiji is a lossless command-line compressor for byte streams. It reads from stan
 
 The encoder processes up to 32 MiB at a time. It models byte sequences using previous matches and range coding. For blocks with a detectable numeric layout, it can split values into byte lanes and encode their symbols separately. The decoder reconstructs the original bytes from the compressed stream.
 
+## Download
+
+| Platform | Download v1.4.0-dev | First run in the download or extracted folder |
+| --- | --- | --- |
+| Windows x64 | [taiji.exe](https://github.com/HuggingAI/taiji-compression/releases/download/v1.4.0-dev/taiji.exe) | Open Command Prompt and run `taiji.exe --version`. |
+| macOS 13+ (Apple Silicon and Intel) | [Universal .tar.gz](https://github.com/HuggingAI/taiji-compression/releases/download/v1.4.0-dev/taiji-1.4.0-dev-macos-universal.tar.gz) | Extract the archive and run `./taiji --version` in Terminal. |
+| Linux x86-64 | [Linux .tar.gz](https://github.com/HuggingAI/taiji-compression/releases/download/v1.4.0-dev/taiji-1.4.0-dev-linux-x86_64.tar.gz) | Extract the archive and run `./taiji --version` in a shell. |
+
+The [release notes](https://github.com/HuggingAI/taiji-compression/releases/tag/v1.4.0-dev) include compression and decompression commands for each platform and SHA-256 checksums.
+
 ## Build
 
 Use a C++20 compiler with 128-bit integer support and the development headers and libraries for zlib and liblzma. From the repository root, run:
